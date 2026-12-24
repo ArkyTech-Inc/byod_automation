@@ -20,3 +20,11 @@ function onFormSubmit(e) {
   }
   throw new Error('BYOD webhook failed: ' + last);  // Google emails you about failed triggers
 }
+
+// Daily IT summary. Add a time-driven trigger for this function (7am to 8am).
+function dailyDigest() {
+  const p = PropertiesService.getScriptProperties();
+  UrlFetchApp.fetch(p.getProperty('APP_URL') + '/webhook/digest', {
+    method: 'post', headers: { 'X-Webhook-Secret': p.getProperty('WEBHOOK_SECRET') }
+  });
+}

@@ -41,8 +41,14 @@ def test_flow():
     assert c.get(f"/decide/{t}").status_code == 200
     assert c.post(f"/decide/{t}", data={"choice": "approved"}).status_code == 200
     assert c.post(f"/decide/{t}", data={"choice": "approved"}).status_code == 410
-    t = link("inspect")
-    assert c.post(f"/inspect/{t}", data={"choice": "compliant"}).status_code == 200
+    assert "11:00 AM" in mail[-1][1] and not any(x[0] == "it@x.ng" for x in mail)
+    auth = ("a", "p")
+    DB["byod_requests"][0]["inspection_date"] = "2020-01-01"
+    assert "BYOD-000001" in c.get("/admin", auth=auth).text
+    assert c.post("/webhook/digest", headers={"X-Webhook-Secret": "s"}).json["due"] == 1
+    url = "/admin/inspect/BYOD-000001"
+    assert c.post(url, auth=auth, data={"choice": "compliant"}).status_code == 400
+    assert c.post(url, auth=auth, data={"choice": "compliant", "csrf": m.csrf()}).status_code == 200
     assert mail[-1][2].startswith(b"\x89PNG")
     bad = {"submission_key": "k2", "fields": form | {"Supervisor Email": "me@x.ng"}}
     assert post(bad).json["status"] == "rejected"

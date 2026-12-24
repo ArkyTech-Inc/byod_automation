@@ -44,6 +44,8 @@ def send(to, subject, html, attachment=None):
     requests.post("https://api.brevo.com/v3/smtp/email", json=body, timeout=20,
                   headers={"api-key": env("BREVO_API_KEY", "")}).raise_for_status()
 
+def window(): return env("INSPECTION_WINDOW") or "between 11:00 AM and 2:00 PM"
+
 def inspection_date(start, lead=2, cutoff=16):
     local = start.astimezone(LAGOS)
     day = local.date()
@@ -79,10 +81,10 @@ def notify(r):
         send(r["email"], f"BYOD request received: {rid}", "<p>Awaiting your supervisor's approval.</p>")
     elif status == "approved":
         update(r["id"], token_hash=digest(token), token_expires=(now() + timedelta(days=30)).isoformat())
-        send(env("IT_EMAIL"), f"Inspect device {r['inspection_date']}: {rid}",
-             details(r) + f'<p><a href="{BASE}/inspect/{token}">Record inspection result</a></p>')
-        send(r["email"], f"BYOD approved: {rid}",
-             f"<p>Bring your device to the IT Center on <b>{r['inspection_date']}</b>.</p>")
+        send(r["email"], f"BYOD approved - inspection {r['inspection_date']}: {rid}",
+             f"<p>Your request has been approved.</p><p>Bring your device to the IT Center on "
+             f"<b>{date.fromisoformat(r['inspection_date']):%A, %d %B %Y}</b>, <b>{escape(window())}</b>.</p>"
+             f"<p>Request ID: {rid}</p>")
     elif status == "compliant":
         update(r["id"], token_hash=digest(token), token_expires=None)
         send(r["email"], f"Your BYOD gate pass: {rid}", "<p>Your pass is attached.</p>",
@@ -184,6 +186,53 @@ def admin(view):
             return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="BYOD"'})
         return view(*a, **k)
     return wrapped
+
+def csrf(): return hmac.new(env("ADMIN_PASSWORD", "").encode(), b"csrf", hashlib.sha256).hexdigest()
+
+def awaiting():
+    return table().select("*").eq("status", "approved").order("inspection_date").execute().data
+
+@app.get("/admin")
+@admin
+def dashboard():
+    today = datetime.now(LAGOS).date().isoformat()
+    cell = lambda v: f'<td style="border-bottom:1px solid #ddd;padding:.4rem">{v}</td>'
+    rows = "".join("<tr>" + cell(("<b>OVERDUE</b> " if r["inspection_date"] < today else "") + r["inspection_date"])
+        + "".join(cell(escape(r[k])) for k in ("request_id", "name", "department", "device_model", "serial_number"))
+        + cell(f'<a href="/admin/inspect/{r["request_id"]}">Inspect</a>') + "</tr>" for r in awaiting())
+    return page(f'<h2>Awaiting inspection</h2><p>Time: {escape(window())}. Use Ctrl+F to find a name.</p>'
+                f'<p><a href="/admin/export">Download Excel report</a></p><div style="overflow-x:auto">'
+                f'<table style="border-collapse:collapse">{rows or "<tr><td>Nothing waiting.</td></tr>"}</table></div>')
+
+@app.route("/admin/inspect/<request_id>", methods=["GET", "POST"])
+@admin
+def admin_inspect(request_id):
+    r = find("request_id", request_id)
+    if not r or r["status"] != "approved": return page('<h2>Not awaiting inspection.</h2><a href="/admin">Back</a>', 409)
+    if request.method == "GET":
+        return page(f'<h2>IT inspection</h2>{details(r)}<form method="post"><input type="hidden" name="csrf" value="{csrf()}">'
+                    '<textarea name="remarks" placeholder="Remarks" rows="3" style="width:100%"></textarea><p>'
+                    '<button name="choice" value="compliant">Compliant</button> '
+                    '<button name="choice" value="non_compliant">Not compliant</button></p></form>')
+    choice = request.form.get("choice")
+    if choice not in ("compliant", "non_compliant") or not hmac.compare_digest(request.form.get("csrf", ""), csrf()): abort(400)
+    done = table().update({"status": choice, "remarks": request.form.get("remarks", "")[:500], "token_hash": None,
+                           "inspected_at": now().isoformat()}).eq("id", r["id"]).eq("status", "approved").execute().data
+    if not done: return page("<h2>Already processed.</h2>", 409)
+    sent = try_notify(r["id"])
+    return page(("<h2>Saved.</h2>" if sent else "<h2>Saved, but the email failed.</h2>") + '<a href="/admin">Back to list</a>')
+
+@app.post("/webhook/digest")
+def digest_email():
+    secret = env("WEBHOOK_SECRET")
+    if not secret or not hmac.compare_digest(request.headers.get("X-Webhook-Secret", "").encode(), secret.encode()):
+        abort(401)
+    today = datetime.now(LAGOS).date()
+    due = sum(r["inspection_date"] <= today.isoformat() for r in awaiting())
+    if due and today.weekday() < 5:
+        send(env("IT_EMAIL"), f"BYOD inspections due: {due}",
+             f'<p>{due} device(s) due today or overdue.</p><p><a href="{BASE}/admin">Open the inspection list</a></p>')
+    return {"due": due}
 
 @app.get("/admin/export")
 @admin

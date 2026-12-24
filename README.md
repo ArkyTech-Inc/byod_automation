@@ -34,6 +34,9 @@ Device Make/Model, Operating System, MAC Address, Serial Number, Supervisor Name
 3. Triggers > Add: `onFormSubmit`, source "From spreadsheet", event "On form submit". Authorise.
 
 ## Running it
+- IT inspection list: `/admin` (admin password).
+- Inspection time: set `INSPECTION_WINDOW` to change the default 11 AM to 2 PM wording.
+- Daily IT summary: add a daily time trigger for `dailyDigest` in Apps Script.
 - Excel report: `/admin/export` (any username, admin password).
 - Resend email or renew an expired link: `/admin/resend/BYOD-000001`.
 - Revoke a pass: set `status` to `revoked` in Supabase.
