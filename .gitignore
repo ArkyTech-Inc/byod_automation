@@ -1,10 +1,6 @@
-byod_system.db
-byod_system.db-wal
-byod_system.db-shm
-credentials.json
 .env
-qr_codes/
 __pycache__/
+*.log
 *.xlsx
 credentials.json
-byod.pem
+*.pem

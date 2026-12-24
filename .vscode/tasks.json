@@ -1,0 +1,69 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run BYOD Automation Daemon",
+			"type": "shell",
+			"command": "./.venv/Scripts/python.exe",
+			"args": [
+				"byod_automate_PRODUCTION.py"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run BYOD Approval Server",
+			"type": "shell",
+			"command": "./.venv/Scripts/python.exe",
+			"args": [
+				"approval_server_PRODUCTION.py"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Run Google Sheets Sync",
+			"type": "shell",
+			"command": "./.venv/Scripts/python.exe",
+			"args": [
+				"auto_sync_supabase.py"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install Python Requirements",
+			"type": "shell",
+			"command": "./.venv/Scripts/python.exe",
+			"args": [
+				"-m",
+				"pip",
+				"install",
+				"-r",
+				"requirements.txt"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Install Google Sync Dependencies",
+			"type": "shell",
+			"command": "./.venv/Scripts/python.exe",
+			"args": [
+				"-m",
+				"pip",
+				"install",
+				"--no-index",
+				"gspread==6.2.1",
+				"google-auth==2.40.3"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}
